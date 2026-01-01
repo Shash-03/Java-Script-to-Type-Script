@@ -1,0 +1,84 @@
+"use client";
+"use strict";
+var __importDefault = (this && this.__importDefault) || function (mod) {
+    return (mod && mod.__esModule) ? mod : { "default": mod };
+};
+Object.defineProperty(exports, "__esModule", { value: true });
+exports.LoginForm = LoginForm;
+const utils_1 = require("@/lib/utils");
+const client_1 = require("@/lib/supabase/client");
+const button_1 = require("@/components/ui/button");
+const card_1 = require("@/components/ui/card");
+const input_1 = require("@/components/ui/input");
+const label_1 = require("@/components/ui/label");
+const link_1 = __importDefault(require("next/link"));
+const navigation_1 = require("next/navigation");
+const react_1 = require("react");
+function LoginForm({ className, ...props }) {
+    const [email, setEmail] = (0, react_1.useState)("");
+    const [password, setPassword] = (0, react_1.useState)("");
+    const [error, setError] = (0, react_1.useState)(null);
+    const [isLoading, setIsLoading] = (0, react_1.useState)(false);
+    const router = (0, navigation_1.useRouter)();
+    const handleLogin = async (e) => {
+        e.preventDefault();
+        const supabase = (0, client_1.createClient)();
+        setIsLoading(true);
+        setError(null);
+        try {
+            const { error } = await supabase.auth.signInWithPassword({
+                email,
+                password,
+            });
+            if (error)
+                throw error;
+            // Update this route to redirect to an authenticated route. The user already has an active session.
+            router.push("/protected");
+        }
+        catch (error) {
+            setError(error instanceof Error ? error.message : "An error occurred");
+        }
+        finally {
+            setIsLoading(false);
+        }
+    };
+    return (<div className={(0, utils_1.cn)("flex flex-col gap-6", className)} {...props}>
+      <card_1.Card>
+        <card_1.CardHeader>
+          <card_1.CardTitle className="text-2xl">Login</card_1.CardTitle>
+          <card_1.CardDescription>
+            Enter your email below to login to your account
+          </card_1.CardDescription>
+        </card_1.CardHeader>
+        <card_1.CardContent>
+          <form onSubmit={handleLogin}>
+            <div className="flex flex-col gap-6">
+              <div className="grid gap-2">
+                <label_1.Label htmlFor="email">Email</label_1.Label>
+                <input_1.Input id="email" type="email" placeholder="m@example.com" required value={email} onChange={(e) => setEmail(e.target.value)}/>
+              </div>
+              <div className="grid gap-2">
+                <div className="flex items-center">
+                  <label_1.Label htmlFor="password">Password</label_1.Label>
+                  <link_1.default href="/auth/forgot-password" className="ml-auto inline-block text-sm underline-offset-4 hover:underline">
+                    Forgot your password?
+                  </link_1.default>
+                </div>
+                <input_1.Input id="password" type="password" required value={password} onChange={(e) => setPassword(e.target.value)}/>
+              </div>
+              {error && <p className="text-sm text-red-500">{error}</p>}
+              <button_1.Button type="submit" className="w-full" disabled={isLoading}>
+                {isLoading ? "Logging in..." : "Login"}
+              </button_1.Button>
+            </div>
+            <div className="mt-4 text-center text-sm">
+              Don&apos;t have an account?{" "}
+              <link_1.default href="/auth/sign-up" className="underline underline-offset-4">
+                Sign up
+              </link_1.default>
+            </div>
+          </form>
+        </card_1.CardContent>
+      </card_1.Card>
+    </div>);
+}

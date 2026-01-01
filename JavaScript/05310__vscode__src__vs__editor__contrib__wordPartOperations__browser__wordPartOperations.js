@@ -1,0 +1,155 @@
+"use strict";
+/*---------------------------------------------------------------------------------------------
+ *  Copyright (c) Microsoft Corporation. All rights reserved.
+ *  Licensed under the MIT License. See License.txt in the project root for license information.
+ *--------------------------------------------------------------------------------------------*/
+Object.defineProperty(exports, "__esModule", { value: true });
+exports.CursorWordPartRightSelect = exports.CursorWordPartRight = exports.WordPartRightCommand = exports.CursorWordPartLeftSelect = exports.CursorWordPartLeft = exports.WordPartLeftCommand = exports.DeleteWordPartRight = exports.DeleteWordPartLeft = void 0;
+const keyCodes_js_1 = require("../../../../base/common/keyCodes.js");
+const editorExtensions_js_1 = require("../../../browser/editorExtensions.js");
+const cursorWordOperations_js_1 = require("../../../common/cursor/cursorWordOperations.js");
+const range_js_1 = require("../../../common/core/range.js");
+const editorContextKeys_js_1 = require("../../../common/editorContextKeys.js");
+const wordOperations_js_1 = require("../../wordOperations/browser/wordOperations.js");
+const commands_js_1 = require("../../../../platform/commands/common/commands.js");
+const keybindingsRegistry_js_1 = require("../../../../platform/keybinding/common/keybindingsRegistry.js");
+class DeleteWordPartLeft extends wordOperations_js_1.DeleteWordCommand {
+    constructor() {
+        super({
+            whitespaceHeuristics: true,
+            wordNavigationType: cursorWordOperations_js_1.WordNavigationType.WordStart,
+            id: 'deleteWordPartLeft',
+            precondition: editorContextKeys_js_1.EditorContextKeys.writable,
+            kbOpts: {
+                kbExpr: editorContextKeys_js_1.EditorContextKeys.textInputFocus,
+                primary: 0,
+                mac: { primary: keyCodes_js_1.KeyMod.WinCtrl | keyCodes_js_1.KeyMod.Alt | keyCodes_js_1.KeyCode.Backspace },
+                weight: keybindingsRegistry_js_1.KeybindingWeight.EditorContrib
+            }
+        });
+    }
+    _delete(ctx, wordNavigationType) {
+        const r = cursorWordOperations_js_1.WordPartOperations.deleteWordPartLeft(ctx);
+        if (r) {
+            return r;
+        }
+        return new range_js_1.Range(1, 1, 1, 1);
+    }
+}
+exports.DeleteWordPartLeft = DeleteWordPartLeft;
+class DeleteWordPartRight extends wordOperations_js_1.DeleteWordCommand {
+    constructor() {
+        super({
+            whitespaceHeuristics: true,
+            wordNavigationType: cursorWordOperations_js_1.WordNavigationType.WordEnd,
+            id: 'deleteWordPartRight',
+            precondition: editorContextKeys_js_1.EditorContextKeys.writable,
+            kbOpts: {
+                kbExpr: editorContextKeys_js_1.EditorContextKeys.textInputFocus,
+                primary: 0,
+                mac: { primary: keyCodes_js_1.KeyMod.WinCtrl | keyCodes_js_1.KeyMod.Alt | keyCodes_js_1.KeyCode.Delete },
+                weight: keybindingsRegistry_js_1.KeybindingWeight.EditorContrib
+            }
+        });
+    }
+    _delete(ctx, wordNavigationType) {
+        const r = cursorWordOperations_js_1.WordPartOperations.deleteWordPartRight(ctx);
+        if (r) {
+            return r;
+        }
+        const lineCount = ctx.model.getLineCount();
+        const maxColumn = ctx.model.getLineMaxColumn(lineCount);
+        return new range_js_1.Range(lineCount, maxColumn, lineCount, maxColumn);
+    }
+}
+exports.DeleteWordPartRight = DeleteWordPartRight;
+class WordPartLeftCommand extends wordOperations_js_1.MoveWordCommand {
+    _move(wordSeparators, model, position, wordNavigationType, hasMulticursor) {
+        return cursorWordOperations_js_1.WordPartOperations.moveWordPartLeft(wordSeparators, model, position, hasMulticursor);
+    }
+}
+exports.WordPartLeftCommand = WordPartLeftCommand;
+class CursorWordPartLeft extends WordPartLeftCommand {
+    constructor() {
+        super({
+            inSelectionMode: false,
+            wordNavigationType: cursorWordOperations_js_1.WordNavigationType.WordStart,
+            id: 'cursorWordPartLeft',
+            precondition: undefined,
+            kbOpts: {
+                kbExpr: editorContextKeys_js_1.EditorContextKeys.textInputFocus,
+                primary: 0,
+                mac: { primary: keyCodes_js_1.KeyMod.WinCtrl | keyCodes_js_1.KeyMod.Alt | keyCodes_js_1.KeyCode.LeftArrow },
+                weight: keybindingsRegistry_js_1.KeybindingWeight.EditorContrib
+            }
+        });
+    }
+}
+exports.CursorWordPartLeft = CursorWordPartLeft;
+// Register previous id for compatibility purposes
+commands_js_1.CommandsRegistry.registerCommandAlias('cursorWordPartStartLeft', 'cursorWordPartLeft');
+class CursorWordPartLeftSelect extends WordPartLeftCommand {
+    constructor() {
+        super({
+            inSelectionMode: true,
+            wordNavigationType: cursorWordOperations_js_1.WordNavigationType.WordStart,
+            id: 'cursorWordPartLeftSelect',
+            precondition: undefined,
+            kbOpts: {
+                kbExpr: editorContextKeys_js_1.EditorContextKeys.textInputFocus,
+                primary: 0,
+                mac: { primary: keyCodes_js_1.KeyMod.WinCtrl | keyCodes_js_1.KeyMod.Alt | keyCodes_js_1.KeyMod.Shift | keyCodes_js_1.KeyCode.LeftArrow },
+                weight: keybindingsRegistry_js_1.KeybindingWeight.EditorContrib
+            }
+        });
+    }
+}
+exports.CursorWordPartLeftSelect = CursorWordPartLeftSelect;
+// Register previous id for compatibility purposes
+commands_js_1.CommandsRegistry.registerCommandAlias('cursorWordPartStartLeftSelect', 'cursorWordPartLeftSelect');
+class WordPartRightCommand extends wordOperations_js_1.MoveWordCommand {
+    _move(wordSeparators, model, position, wordNavigationType, hasMulticursor) {
+        return cursorWordOperations_js_1.WordPartOperations.moveWordPartRight(wordSeparators, model, position);
+    }
+}
+exports.WordPartRightCommand = WordPartRightCommand;
+class CursorWordPartRight extends WordPartRightCommand {
+    constructor() {
+        super({
+            inSelectionMode: false,
+            wordNavigationType: cursorWordOperations_js_1.WordNavigationType.WordEnd,
+            id: 'cursorWordPartRight',
+            precondition: undefined,
+            kbOpts: {
+                kbExpr: editorContextKeys_js_1.EditorContextKeys.textInputFocus,
+                primary: 0,
+                mac: { primary: keyCodes_js_1.KeyMod.WinCtrl | keyCodes_js_1.KeyMod.Alt | keyCodes_js_1.KeyCode.RightArrow },
+                weight: keybindingsRegistry_js_1.KeybindingWeight.EditorContrib
+            }
+        });
+    }
+}
+exports.CursorWordPartRight = CursorWordPartRight;
+class CursorWordPartRightSelect extends WordPartRightCommand {
+    constructor() {
+        super({
+            inSelectionMode: true,
+            wordNavigationType: cursorWordOperations_js_1.WordNavigationType.WordEnd,
+            id: 'cursorWordPartRightSelect',
+            precondition: undefined,
+            kbOpts: {
+                kbExpr: editorContextKeys_js_1.EditorContextKeys.textInputFocus,
+                primary: 0,
+                mac: { primary: keyCodes_js_1.KeyMod.WinCtrl | keyCodes_js_1.KeyMod.Alt | keyCodes_js_1.KeyMod.Shift | keyCodes_js_1.KeyCode.RightArrow },
+                weight: keybindingsRegistry_js_1.KeybindingWeight.EditorContrib
+            }
+        });
+    }
+}
+exports.CursorWordPartRightSelect = CursorWordPartRightSelect;
+(0, editorExtensions_js_1.registerEditorCommand)(new DeleteWordPartLeft());
+(0, editorExtensions_js_1.registerEditorCommand)(new DeleteWordPartRight());
+(0, editorExtensions_js_1.registerEditorCommand)(new CursorWordPartLeft());
+(0, editorExtensions_js_1.registerEditorCommand)(new CursorWordPartLeftSelect());
+(0, editorExtensions_js_1.registerEditorCommand)(new CursorWordPartRight());
+(0, editorExtensions_js_1.registerEditorCommand)(new CursorWordPartRightSelect());

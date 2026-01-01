@@ -1,0 +1,330 @@
+"use strict";
+/**
+ * @license
+ * Copyright Google LLC All Rights Reserved.
+ *
+ * Use of this source code is governed by an MIT-style license that can be
+ * found in the LICENSE file at https://angular.dev/license
+ */
+Object.defineProperty(exports, "__esModule", { value: true });
+const core_1 = require("@angular/core");
+const public_api_1 = require("../../public_api");
+const logic_1 = require("../../src/schema/logic");
+const logic_node_1 = require("../../src/schema/logic_node");
+const fakeFieldContext = {
+    fieldTreeOf: () => undefined,
+    stateOf: () => ({
+        context: undefined,
+        structure: { pathKeys: () => [], parent: undefined },
+    }),
+    valueOf: () => undefined,
+    fieldTree: undefined,
+    state: undefined,
+    value: undefined,
+    pathKeys: (0, core_1.computed)(() => []),
+};
+describe('LogicNodeBuilder', () => {
+    it('should build logic', () => {
+        // (p) => {
+        //   validate(p, () => ({kind: 'root-err'}));
+        // };
+        const builder = logic_node_1.LogicNodeBuilder.newRoot();
+        builder.addSyncErrorRule(() => [(0, public_api_1.customError)({ kind: 'root-err' })]);
+        const logicNode = builder.build();
+        expect(logicNode.logic.syncErrors.compute(fakeFieldContext)).toEqual([
+            (0, public_api_1.customError)({ kind: 'root-err' }),
+        ]);
+    });
+    it('should build child logic', () => {
+        // (p) => {
+        //   validate(p.a, () => ({kind: 'child-err'}));
+        // };
+        const builder = logic_node_1.LogicNodeBuilder.newRoot();
+        builder.getChild('a').addSyncErrorRule(() => [(0, public_api_1.customError)({ kind: 'root-err' })]);
+        const logicNode = builder.build();
+        expect(logicNode.getChild('a').logic.syncErrors.compute(fakeFieldContext)).toEqual([
+            (0, public_api_1.customError)({ kind: 'root-err' }),
+        ]);
+    });
+    it('should build merged logic', () => {
+        // (p) => {
+        //   validate(p, () => ({kind: 'err-1'}));
+        //   validate(p, () => ({kind: 'err-2'}));
+        // };
+        const builder = logic_node_1.LogicNodeBuilder.newRoot();
+        builder.addSyncErrorRule(() => [(0, public_api_1.customError)({ kind: 'err-1' })]);
+        const builder2 = logic_node_1.LogicNodeBuilder.newRoot();
+        builder2.addSyncErrorRule(() => [(0, public_api_1.customError)({ kind: 'err-2' })]);
+        builder.mergeIn(builder2);
+        const logicNode = builder.build();
+        expect(logicNode.logic.syncErrors.compute(fakeFieldContext)).toEqual([
+            (0, public_api_1.customError)({ kind: 'err-1' }),
+            (0, public_api_1.customError)({ kind: 'err-2' }),
+        ]);
+    });
+    it('should build merged child logic', () => {
+        // (p) => {
+        //   validate(p.a, () => ({kind: 'err-1'}));
+        //   validate(p.a, () => ({kind: 'err-2'}));
+        // };
+        const builder = logic_node_1.LogicNodeBuilder.newRoot();
+        builder.getChild('a').addSyncErrorRule(() => [(0, public_api_1.customError)({ kind: 'err-1' })]);
+        const builder2 = logic_node_1.LogicNodeBuilder.newRoot();
+        builder2.getChild('a').addSyncErrorRule(() => [(0, public_api_1.customError)({ kind: 'err-2' })]);
+        builder.mergeIn(builder2);
+        const logicNode = builder.build();
+        expect(logicNode.getChild('a').logic.syncErrors.compute(fakeFieldContext)).toEqual([
+            (0, public_api_1.customError)({ kind: 'err-1' }),
+            (0, public_api_1.customError)({ kind: 'err-2' }),
+        ]);
+    });
+    it('should build logic with predicate', () => {
+        // (p) => {
+        //   applyWhen(p, pred, (p) => {
+        //     validate(p, () => ({kind: 'err-1'}));
+        //   });
+        // }
+        const builder = logic_node_1.LogicNodeBuilder.newRoot();
+        const pred = (0, core_1.signal)(true);
+        const builder2 = logic_node_1.LogicNodeBuilder.newRoot();
+        builder2.addSyncErrorRule(() => [(0, public_api_1.customError)({ kind: 'err-1' })]);
+        builder.mergeIn(builder2, { fn: () => pred(), path: undefined });
+        const logicNode = builder.build();
+        expect(logicNode.logic.syncErrors.compute(fakeFieldContext)).toEqual([
+            (0, public_api_1.customError)({ kind: 'err-1' }),
+        ]);
+        pred.set(false);
+        expect(logicNode.logic.syncErrors.compute(fakeFieldContext)).toEqual([]);
+    });
+    it('should apply predicate to merged in logic', () => {
+        // (p) => {
+        //   applyWhen(p, pred, (p) => {
+        //     apply(p, (p) => {
+        //       validate(p, () => ({kind: 'err-1'}));
+        //     });
+        //   });
+        // }
+        const builder = logic_node_1.LogicNodeBuilder.newRoot();
+        const pred = (0, core_1.signal)(true);
+        const builder2 = logic_node_1.LogicNodeBuilder.newRoot();
+        const builder3 = logic_node_1.LogicNodeBuilder.newRoot();
+        builder3.addSyncErrorRule(() => [(0, public_api_1.customError)({ kind: 'err-1' })]);
+        builder2.mergeIn(builder3);
+        builder.mergeIn(builder2, { fn: () => pred(), path: undefined });
+        const logicNode = builder.build();
+        expect(logicNode.logic.syncErrors.compute(fakeFieldContext)).toEqual([
+            (0, public_api_1.customError)({ kind: 'err-1' }),
+        ]);
+        pred.set(false);
+        expect(logicNode.logic.syncErrors.compute(fakeFieldContext)).toEqual([]);
+    });
+    it('should apply predicate to merged in child logic', () => {
+        // (p) => {
+        //   applyWhen(p, pred, (p) => {
+        //     apply(p, (p) => {
+        //       validate(p.a, () => ({kind: 'err-1'}));
+        //     });
+        //   });
+        // }
+        const builder = logic_node_1.LogicNodeBuilder.newRoot();
+        const pred = (0, core_1.signal)(true);
+        const builder2 = logic_node_1.LogicNodeBuilder.newRoot();
+        const builder3 = logic_node_1.LogicNodeBuilder.newRoot();
+        builder3.getChild('a').addSyncErrorRule(() => [(0, public_api_1.customError)({ kind: 'err-1' })]);
+        builder2.mergeIn(builder3);
+        builder.mergeIn(builder2, { fn: () => pred(), path: undefined });
+        const logicNode = builder.build();
+        expect(logicNode.getChild('a').logic.syncErrors.compute(fakeFieldContext)).toEqual([
+            (0, public_api_1.customError)({ kind: 'err-1' }),
+        ]);
+        pred.set(false);
+        expect(logicNode.getChild('a').logic.syncErrors.compute(fakeFieldContext)).toEqual([]);
+    });
+    it('should combine predicates', () => {
+        // (p) => {
+        //   applyWhen(p, pred, (p) => {
+        //     applyWhen(p.a, pred2, (a) => {
+        //       validate(a, () => ({kind: 'err-1'}));
+        //     });
+        //   });
+        // }
+        const builder = logic_node_1.LogicNodeBuilder.newRoot();
+        const pred = (0, core_1.signal)(true);
+        const builder2 = logic_node_1.LogicNodeBuilder.newRoot();
+        const pred2 = (0, core_1.signal)(true);
+        const builder3 = logic_node_1.LogicNodeBuilder.newRoot();
+        builder3.addSyncErrorRule(() => [(0, public_api_1.customError)({ kind: 'err-1' })]);
+        builder2.getChild('a').mergeIn(builder3, { fn: () => pred2(), path: undefined });
+        builder.mergeIn(builder2, { fn: () => pred(), path: undefined });
+        const logicNode = builder.build();
+        expect(logicNode.getChild('a').logic.syncErrors.compute(fakeFieldContext)).toEqual([
+            (0, public_api_1.customError)({ kind: 'err-1' }),
+        ]);
+        pred.set(false);
+        pred2.set(true);
+        expect(logicNode.getChild('a').logic.syncErrors.compute(fakeFieldContext)).toEqual([]);
+        pred.set(true);
+        pred2.set(false);
+        expect(logicNode.getChild('a').logic.syncErrors.compute(fakeFieldContext)).toEqual([]);
+    });
+    it('should propagate predicates through deep application', () => {
+        // (p) => {
+        //   applyWhen(p, pred, (p) => {
+        //     validate(p.a.b, () => ({kind: 'err-1'}));
+        //     applyWhen(p.a, pred2, (a) => {
+        //       validate(a.b, () => ({kind: 'err-2'}));
+        //       applyWhen(a.b, pred3, (b) => {
+        //         validate(b, () => ({kind: 'err-3'}));
+        //       });
+        //     });
+        //   });
+        // }
+        const builder = logic_node_1.LogicNodeBuilder.newRoot();
+        const pred = (0, core_1.signal)(true);
+        const builder2 = logic_node_1.LogicNodeBuilder.newRoot();
+        builder2
+            .getChild('a')
+            .getChild('b')
+            .addSyncErrorRule(() => [(0, public_api_1.customError)({ kind: 'err-1' })]);
+        const pred2 = (0, core_1.signal)(true);
+        const builder3 = logic_node_1.LogicNodeBuilder.newRoot();
+        builder3.getChild('b').addSyncErrorRule(() => [(0, public_api_1.customError)({ kind: 'err-2' })]);
+        const pred3 = (0, core_1.signal)(true);
+        const builder4 = logic_node_1.LogicNodeBuilder.newRoot();
+        builder4.addSyncErrorRule(() => [(0, public_api_1.customError)({ kind: 'err-3' })]);
+        builder3.getChild('b').mergeIn(builder4, { fn: () => pred3(), path: undefined });
+        builder2.getChild('a').mergeIn(builder3, { fn: () => pred2(), path: undefined });
+        builder.mergeIn(builder2, { fn: () => pred(), path: undefined });
+        const logicNode = builder.build();
+        expect(logicNode.getChild('a').getChild('b').logic.syncErrors.compute(fakeFieldContext)).toEqual([
+            (0, public_api_1.customError)({ kind: 'err-1' }),
+            (0, public_api_1.customError)({ kind: 'err-2' }),
+            (0, public_api_1.customError)({ kind: 'err-3' }),
+        ]);
+        pred.set(true);
+        pred2.set(true);
+        pred3.set(false);
+        expect(logicNode.getChild('a').getChild('b').logic.syncErrors.compute(fakeFieldContext)).toEqual([(0, public_api_1.customError)({ kind: 'err-1' }), (0, public_api_1.customError)({ kind: 'err-2' })]);
+        pred.set(true);
+        pred2.set(false);
+        pred3.set(true);
+        expect(logicNode.getChild('a').getChild('b').logic.syncErrors.compute(fakeFieldContext)).toEqual([(0, public_api_1.customError)({ kind: 'err-1' })]);
+        pred.set(false);
+        pred2.set(true);
+        pred3.set(true);
+        expect(logicNode.getChild('a').getChild('b').logic.syncErrors.compute(fakeFieldContext)).toEqual([]);
+    });
+    it('should propagate predicates through deep child access', () => {
+        // (p) => {
+        //   applyWhen(p, pred, (p) => {
+        //     applyEach(p.items, (i) => {
+        //       validate(i.last, () => ({kind: 'err-1'}));
+        //     });
+        //   });
+        // };
+        const builder = logic_node_1.LogicNodeBuilder.newRoot();
+        const pred = (0, core_1.signal)(true);
+        const builder2 = logic_node_1.LogicNodeBuilder.newRoot();
+        const builder3 = logic_node_1.LogicNodeBuilder.newRoot();
+        builder3.getChild('last').addSyncErrorRule(() => [(0, public_api_1.customError)({ kind: 'err-1' })]);
+        builder2.getChild('items').getChild(logic_1.DYNAMIC).mergeIn(builder3);
+        builder.mergeIn(builder2, { fn: () => pred(), path: undefined });
+        const logicNode = builder.build();
+        expect(logicNode
+            .getChild('items')
+            .getChild(logic_1.DYNAMIC)
+            .getChild('last')
+            .logic.syncErrors.compute(fakeFieldContext)).toEqual([(0, public_api_1.customError)({ kind: 'err-1' })]);
+        pred.set(false);
+        expect(logicNode
+            .getChild('items')
+            .getChild(logic_1.DYNAMIC)
+            .getChild('last')
+            .logic.syncErrors.compute(fakeFieldContext)).toEqual([]);
+    });
+    it('should preserve ordering across merges', () => {
+        // (p) => {
+        //   validate(p, () => ({kind: 'err-1'}));
+        //   apply(p, (p) => {
+        //     validate(p, () => ({kind: 'err-2'}));
+        //   })
+        //   validate(p, () => ({kind: 'err-3'}));
+        // };
+        const builder = logic_node_1.LogicNodeBuilder.newRoot();
+        builder.addSyncErrorRule(() => [(0, public_api_1.customError)({ kind: 'err-1' })]);
+        const builder2 = logic_node_1.LogicNodeBuilder.newRoot();
+        builder2.addSyncErrorRule(() => [(0, public_api_1.customError)({ kind: 'err-2' })]);
+        builder.mergeIn(builder2);
+        builder.addSyncErrorRule(() => [(0, public_api_1.customError)({ kind: 'err-3' })]);
+        const logicNode = builder.build();
+        expect(logicNode.logic.syncErrors.compute(fakeFieldContext)).toEqual([
+            (0, public_api_1.customError)({ kind: 'err-1' }),
+            (0, public_api_1.customError)({ kind: 'err-2' }),
+            (0, public_api_1.customError)({ kind: 'err-3' }),
+        ]);
+    });
+    it('should preserve child ordering across merges', () => {
+        // (p) => {
+        //   validate(p.a, () => ({kind: 'err-1'}));
+        //   apply(p, (p) => {
+        //     validate(p.a, () => ({kind: 'err-2'}));
+        //   })
+        //   validate(p.a, () => ({kind: 'err-3'}));
+        // };
+        const builder = logic_node_1.LogicNodeBuilder.newRoot();
+        builder.getChild('a').addSyncErrorRule(() => [(0, public_api_1.customError)({ kind: 'err-1' })]);
+        const builder2 = logic_node_1.LogicNodeBuilder.newRoot();
+        builder2.getChild('a').addSyncErrorRule(() => [(0, public_api_1.customError)({ kind: 'err-2' })]);
+        builder.mergeIn(builder2);
+        builder.getChild('a').addSyncErrorRule(() => [(0, public_api_1.customError)({ kind: 'err-3' })]);
+        const logicNode = builder.build();
+        expect(logicNode.getChild('a').logic.syncErrors.compute(fakeFieldContext)).toEqual([
+            (0, public_api_1.customError)({ kind: 'err-1' }),
+            (0, public_api_1.customError)({ kind: 'err-2' }),
+            (0, public_api_1.customError)({ kind: 'err-3' }),
+        ]);
+    });
+    it('should support circular logic structures', () => {
+        // const s = schema((p) => {
+        //   validate(p, () => ({kind: 'err-1'})),
+        //   apply(p.next, s);
+        // }));
+        const builder = logic_node_1.LogicNodeBuilder.newRoot();
+        builder.addSyncErrorRule(() => [(0, public_api_1.customError)({ kind: 'err-1' })]);
+        builder.getChild('next').mergeIn(builder);
+        const logicNode = builder.build();
+        expect(logicNode.logic.syncErrors.compute(fakeFieldContext)).toEqual([
+            (0, public_api_1.customError)({ kind: 'err-1' }),
+        ]);
+        expect(logicNode.getChild('next').logic.syncErrors.compute(fakeFieldContext)).toEqual([
+            (0, public_api_1.customError)({ kind: 'err-1' }),
+        ]);
+        expect(logicNode.getChild('next').getChild('next').logic.syncErrors.compute(fakeFieldContext)).toEqual([(0, public_api_1.customError)({ kind: 'err-1' })]);
+    });
+    it('should support circular logic structures with predicate', () => {
+        // const s = schema((p) => {
+        //   validate(p, () => ({kind: 'err-1'})),
+        //   applyWhen(p.next, pred, s);
+        // }));
+        const pred = (0, core_1.signal)(true);
+        const builder = logic_node_1.LogicNodeBuilder.newRoot();
+        builder.addSyncErrorRule(() => [(0, public_api_1.customError)({ kind: 'err-1' })]);
+        builder.getChild('next').mergeIn(builder, { fn: () => pred(), path: undefined });
+        const logicNode = builder.build();
+        expect(logicNode.logic.syncErrors.compute(fakeFieldContext)).toEqual([
+            (0, public_api_1.customError)({ kind: 'err-1' }),
+        ]);
+        expect(logicNode.getChild('next').logic.syncErrors.compute(fakeFieldContext)).toEqual([
+            (0, public_api_1.customError)({ kind: 'err-1' }),
+        ]);
+        expect(logicNode.getChild('next').getChild('next').logic.syncErrors.compute(fakeFieldContext)).toEqual([(0, public_api_1.customError)({ kind: 'err-1' })]);
+        // TODO: test that verifies that the same predicate can resolve with a different field context
+        // on `.next` vs on `.next.next`
+        pred.set(false);
+        expect(logicNode.logic.syncErrors.compute(fakeFieldContext)).toEqual([
+            (0, public_api_1.customError)({ kind: 'err-1' }),
+        ]);
+        expect(logicNode.getChild('next').logic.syncErrors.compute(fakeFieldContext)).toEqual([]);
+        expect(logicNode.getChild('next').getChild('next').logic.syncErrors.compute(fakeFieldContext)).toEqual([]);
+    });
+});

@@ -1,0 +1,169 @@
+"use strict";
+/*---------------------------------------------------------------------------------------------
+ *  Copyright (c) Microsoft Corporation. All rights reserved.
+ *  Licensed under the MIT License. See License.txt in the project root for license information.
+ *--------------------------------------------------------------------------------------------*/
+var __createBinding = (this && this.__createBinding) || (Object.create ? (function(o, m, k, k2) {
+    if (k2 === undefined) k2 = k;
+    var desc = Object.getOwnPropertyDescriptor(m, k);
+    if (!desc || ("get" in desc ? !m.__esModule : desc.writable || desc.configurable)) {
+      desc = { enumerable: true, get: function() { return m[k]; } };
+    }
+    Object.defineProperty(o, k2, desc);
+}) : (function(o, m, k, k2) {
+    if (k2 === undefined) k2 = k;
+    o[k2] = m[k];
+}));
+var __setModuleDefault = (this && this.__setModuleDefault) || (Object.create ? (function(o, v) {
+    Object.defineProperty(o, "default", { enumerable: true, value: v });
+}) : function(o, v) {
+    o["default"] = v;
+});
+var __importStar = (this && this.__importStar) || (function () {
+    var ownKeys = function(o) {
+        ownKeys = Object.getOwnPropertyNames || function (o) {
+            var ar = [];
+            for (var k in o) if (Object.prototype.hasOwnProperty.call(o, k)) ar[ar.length] = k;
+            return ar;
+        };
+        return ownKeys(o);
+    };
+    return function (mod) {
+        if (mod && mod.__esModule) return mod;
+        var result = {};
+        if (mod != null) for (var k = ownKeys(mod), i = 0; i < k.length; i++) if (k[i] !== "default") __createBinding(result, mod, k[i]);
+        __setModuleDefault(result, mod);
+        return result;
+    };
+})();
+Object.defineProperty(exports, "__esModule", { value: true });
+exports.PointerHandler = exports.PointerEventHandler = void 0;
+const canIUse_js_1 = require("../../../base/browser/canIUse.js");
+const dom = __importStar(require("../../../base/browser/dom.js"));
+const touch_js_1 = require("../../../base/browser/touch.js");
+const window_js_1 = require("../../../base/browser/window.js");
+const lifecycle_js_1 = require("../../../base/common/lifecycle.js");
+const platform = __importStar(require("../../../base/common/platform.js"));
+const mouseHandler_js_1 = require("./mouseHandler.js");
+const coreCommands_js_1 = require("../coreCommands.js");
+const editorBrowser_js_1 = require("../editorBrowser.js");
+const editorDom_js_1 = require("../editorDom.js");
+const textAreaEditContextInput_js_1 = require("./editContext/textArea/textAreaEditContextInput.js");
+/**
+ * Currently only tested on iOS 13/ iPadOS.
+ */
+class PointerEventHandler extends mouseHandler_js_1.MouseHandler {
+    constructor(context, viewController, viewHelper) {
+        super(context, viewController, viewHelper);
+        this._register(touch_js_1.Gesture.addTarget(this.viewHelper.linesContentDomNode));
+        this._register(dom.addDisposableListener(this.viewHelper.linesContentDomNode, touch_js_1.EventType.Tap, (e) => this.onTap(e)));
+        this._register(dom.addDisposableListener(this.viewHelper.linesContentDomNode, touch_js_1.EventType.Change, (e) => this.onChange(e)));
+        this._register(dom.addDisposableListener(this.viewHelper.linesContentDomNode, touch_js_1.EventType.Contextmenu, (e) => this._onContextMenu(new editorDom_js_1.EditorMouseEvent(e, false, this.viewHelper.viewDomNode), false)));
+        this._lastPointerType = 'mouse';
+        this._register(dom.addDisposableListener(this.viewHelper.linesContentDomNode, 'pointerdown', (e) => {
+            const pointerType = e.pointerType;
+            if (pointerType === 'mouse') {
+                this._lastPointerType = 'mouse';
+                return;
+            }
+            else if (pointerType === 'touch') {
+                this._lastPointerType = 'touch';
+            }
+            else {
+                this._lastPointerType = 'pen';
+            }
+        }));
+        // PonterEvents
+        const pointerEvents = new editorDom_js_1.EditorPointerEventFactory(this.viewHelper.viewDomNode);
+        this._register(pointerEvents.onPointerMove(this.viewHelper.viewDomNode, (e) => this._onMouseMove(e)));
+        this._register(pointerEvents.onPointerUp(this.viewHelper.viewDomNode, (e) => this._onMouseUp(e)));
+        this._register(pointerEvents.onPointerLeave(this.viewHelper.viewDomNode, (e) => this._onMouseLeave(e)));
+        this._register(pointerEvents.onPointerDown(this.viewHelper.viewDomNode, (e, pointerId) => this._onMouseDown(e, pointerId)));
+    }
+    onTap(event) {
+        if (!event.initialTarget || !this.viewHelper.linesContentDomNode.contains(event.initialTarget)) {
+            return;
+        }
+        event.preventDefault();
+        this.viewHelper.focusTextArea();
+        this._dispatchGesture(event, /*inSelectionMode*/ false);
+    }
+    onChange(event) {
+        if (this._lastPointerType === 'touch') {
+            this._context.viewModel.viewLayout.deltaScrollNow(-event.translationX, -event.translationY);
+        }
+        if (this._lastPointerType === 'pen') {
+            this._dispatchGesture(event, /*inSelectionMode*/ true);
+        }
+    }
+    _dispatchGesture(event, inSelectionMode) {
+        const target = this._createMouseTarget(new editorDom_js_1.EditorMouseEvent(event, false, this.viewHelper.viewDomNode), false);
+        if (target.position) {
+            this.viewController.dispatchMouse({
+                position: target.position,
+                mouseColumn: target.position.column,
+                startedOnLineNumbers: false,
+                revealType: coreCommands_js_1.NavigationCommandRevealType.Minimal,
+                mouseDownCount: event.tapCount,
+                inSelectionMode,
+                altKey: false,
+                ctrlKey: false,
+                metaKey: false,
+                shiftKey: false,
+                leftButton: false,
+                middleButton: false,
+                onInjectedText: target.type === editorBrowser_js_1.MouseTargetType.CONTENT_TEXT && target.detail.injectedText !== null
+            });
+        }
+    }
+    _onMouseDown(e, pointerId) {
+        if (e.browserEvent.pointerType === 'touch') {
+            return;
+        }
+        super._onMouseDown(e, pointerId);
+    }
+}
+exports.PointerEventHandler = PointerEventHandler;
+class TouchHandler extends mouseHandler_js_1.MouseHandler {
+    constructor(context, viewController, viewHelper) {
+        super(context, viewController, viewHelper);
+        this._register(touch_js_1.Gesture.addTarget(this.viewHelper.linesContentDomNode));
+        this._register(dom.addDisposableListener(this.viewHelper.linesContentDomNode, touch_js_1.EventType.Tap, (e) => this.onTap(e)));
+        this._register(dom.addDisposableListener(this.viewHelper.linesContentDomNode, touch_js_1.EventType.Change, (e) => this.onChange(e)));
+        this._register(dom.addDisposableListener(this.viewHelper.linesContentDomNode, touch_js_1.EventType.Contextmenu, (e) => this._onContextMenu(new editorDom_js_1.EditorMouseEvent(e, false, this.viewHelper.viewDomNode), false)));
+    }
+    onTap(event) {
+        event.preventDefault();
+        this.viewHelper.focusTextArea();
+        const target = this._createMouseTarget(new editorDom_js_1.EditorMouseEvent(event, false, this.viewHelper.viewDomNode), false);
+        if (target.position) {
+            // Send the tap event also to the <textarea> (for input purposes)
+            const event = document.createEvent('CustomEvent');
+            event.initEvent(textAreaEditContextInput_js_1.TextAreaSyntethicEvents.Tap, false, true);
+            this.viewHelper.dispatchTextAreaEvent(event);
+            this.viewController.moveTo(target.position, coreCommands_js_1.NavigationCommandRevealType.Minimal);
+        }
+    }
+    onChange(e) {
+        this._context.viewModel.viewLayout.deltaScrollNow(-e.translationX, -e.translationY);
+    }
+}
+class PointerHandler extends lifecycle_js_1.Disposable {
+    constructor(context, viewController, viewHelper) {
+        super();
+        const isPhone = platform.isIOS || (platform.isAndroid && platform.isMobile);
+        if (isPhone && canIUse_js_1.BrowserFeatures.pointerEvents) {
+            this.handler = this._register(new PointerEventHandler(context, viewController, viewHelper));
+        }
+        else if (window_js_1.mainWindow.TouchEvent) {
+            this.handler = this._register(new TouchHandler(context, viewController, viewHelper));
+        }
+        else {
+            this.handler = this._register(new mouseHandler_js_1.MouseHandler(context, viewController, viewHelper));
+        }
+    }
+    getTargetAtClientPoint(clientX, clientY) {
+        return this.handler.getTargetAtClientPoint(clientX, clientY);
+    }
+}
+exports.PointerHandler = PointerHandler;

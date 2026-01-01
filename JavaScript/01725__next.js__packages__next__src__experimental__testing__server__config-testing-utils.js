@@ -1,0 +1,121 @@
+"use strict";
+var __importDefault = (this && this.__importDefault) || function (mod) {
+    return (mod && mod.__esModule) ? mod : { "default": mod };
+};
+Object.defineProperty(exports, "__esModule", { value: true });
+exports.unstable_getResponseFromNextConfig = unstable_getResponseFromNextConfig;
+const node_url_1 = require("node:url");
+const path_to_regexp_1 = require("next/dist/compiled/path-to-regexp");
+const prepare_destination_1 = require("../../../shared/lib/router/utils/prepare-destination");
+const build_custom_route_1 = require("../../../lib/build-custom-route");
+const load_custom_routes_1 = __importDefault(require("../../../lib/load-custom-routes"));
+const exports_1 = require("../../../server/web/exports");
+const redirect_status_1 = require("../../../lib/redirect-status");
+const utils_1 = require("./utils");
+const parsed_url_query_to_params_1 = require("../../../server/route-modules/app-route/helpers/parsed-url-query-to-params");
+/**
+ * Tries to match the current request against the provided route. If there is
+ * a match, it returns the params extracted from the path. If not, it returns
+ * undefined.
+ */
+function matchRoute(route, request, parsedUrl) {
+    const pathname = parsedUrl.pathname;
+    if (!pathname) {
+        return;
+    }
+    const regexMatches = pathname?.match(route.regex);
+    if (regexMatches) {
+        const pathMatch = (0, path_to_regexp_1.match)(route.source)(pathname);
+        if (!pathMatch) {
+            throw new Error('Unexpected error: extracting params from path failed but the regular expression matched');
+        }
+        if (route.has || route.missing) {
+            if (!(0, prepare_destination_1.matchHas)(request, parsedUrl.query, route.has, route.missing)) {
+                return;
+            }
+        }
+        return pathMatch.params;
+    }
+}
+/**
+ * Tests the logic of `headers`, `redirects`, and `rewrites` in `next.config.js`.
+ * Given the provided next config, this function will return a `NextResponse`
+ * with the result of running the request through the custom routes.
+ *
+ * @example Test whether a given URL results in a redirect.
+ * ```
+ * import { unstable_getResponseFromNextConfig, getRedirectUrl } from 'next/server/testing'
+ * const response = await unstable_getResponseFromNextConfig({
+ *   url: 'https://nextjs.org/test',
+ *   nextConfig: {
+ *    async redirects() {
+ *     return [
+ *       { source: '/test', destination: '/test2', permanent: false },
+ *     ]
+ *    },
+ *   }
+ * });
+ * expect(response.status).toEqual(307);
+ * expect(getRedirectUrl(response)).toEqual('https://nextjs.org/test2');
+ * ```
+ */
+async function unstable_getResponseFromNextConfig({ url, nextConfig, headers = {}, cookies = {}, }) {
+    const parsedUrl = (0, node_url_1.parse)(url, true);
+    const request = (0, utils_1.constructRequest)({ url, headers, cookies });
+    const routes = await (0, load_custom_routes_1.default)(nextConfig);
+    const headerRoutes = routes.headers.map((route) => (0, build_custom_route_1.buildCustomRoute)('header', route));
+    const redirectRoutes = routes.redirects.map((route) => (0, build_custom_route_1.buildCustomRoute)('redirect', route, ['/_next/']));
+    const rewriteRoutes = [
+        ...routes.rewrites.beforeFiles,
+        ...routes.rewrites.afterFiles,
+        ...routes.rewrites.fallback,
+    ].map((route) => (0, build_custom_route_1.buildCustomRoute)('rewrite', route));
+    const respHeaders = {};
+    for (const route of headerRoutes) {
+        const matched = matchRoute(route, request, parsedUrl);
+        if (matched) {
+            for (const header of route.headers) {
+                respHeaders[header.key] = header.value;
+            }
+        }
+    }
+    function matchRouteAndGetDestination(route) {
+        const params = matchRoute(route, request, parsedUrl);
+        if (!params) {
+            return;
+        }
+        const { newUrl, parsedDestination } = (0, prepare_destination_1.prepareDestination)({
+            appendParamsToQuery: false,
+            destination: route.destination,
+            params,
+            query: parsedUrl.query,
+        });
+        const searchParams = new URLSearchParams((0, parsed_url_query_to_params_1.parsedUrlQueryToParams)(parsedDestination.query));
+        return new URL(searchParams.size > 0 ? `${newUrl}?${searchParams.toString()}` : newUrl, parsedDestination.hostname
+            ? `${parsedDestination.protocol}//${parsedDestination.hostname}`
+            : parsedUrl.host
+                ? `${parsedUrl.protocol}//${parsedUrl.host}`
+                : 'https://example.com');
+    }
+    for (const route of redirectRoutes) {
+        const redirectUrl = matchRouteAndGetDestination(route);
+        if (!redirectUrl) {
+            continue;
+        }
+        const statusCode = (0, redirect_status_1.getRedirectStatus)(route);
+        return exports_1.NextResponse.redirect(redirectUrl, {
+            status: statusCode,
+            headers: respHeaders,
+        });
+    }
+    for (const route of rewriteRoutes) {
+        const rewriteUrl = matchRouteAndGetDestination(route);
+        if (!rewriteUrl) {
+            continue;
+        }
+        return exports_1.NextResponse.rewrite(rewriteUrl, {
+            headers: respHeaders,
+        });
+    }
+    return new exports_1.NextResponse('', { status: 200, headers: respHeaders });
+}
